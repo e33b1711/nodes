@@ -56,13 +56,33 @@ void post_all_switches() {
     }
 }
 
+// After an accepted edge a button is ignored for lock_time, this hides the bouncing of the contact.
+// A new level counts only if it holds for confirm_time without a break. This drops pulses coupled into
+// the long button lines; it is longer than a half wave of the mains (10 ms). The wait blocks the loop,
+// but only on a real edge, on a pulse it ends at the first deviating sample.
+const unsigned long lock_time = 100;
+const unsigned long confirm_time = 12;
+
+int read_debounced(const switch_t &sw) {
+    int raw = invert(pinio_read(sw.pin));
+    if (raw == sw.value or (millis() - sw.last_edge) < lock_time)
+        return sw.value;
+    unsigned long start = millis();
+    while ((millis() - start) <= confirm_time) {
+        if (invert(pinio_read(sw.pin)) != raw)
+            return sw.value;
+        delayMicroseconds(100);
+    }
+    return raw;
+}
+
 void update_switches() {
     static bool first_update = true;
     static int this_switch = 0;
 
     if (num_switches > 0) {
         switches[this_switch].prev_value = switches[this_switch].value;
-        switches[this_switch].value = invert(pinio_read(switches[this_switch].pin));
+        switches[this_switch].value = read_debounced(switches[this_switch]);
         int edge = get_edge(switches[this_switch].value, switches[this_switch].prev_value);
         switches[this_switch].press = false;
         switches[this_switch].release_early = false;
